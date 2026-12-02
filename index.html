@@ -2,21 +2,140 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow, noarchive">
-<title>Зуми · видеотека питомцев</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>Видеотека Зуми</title>
 <style>
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:#14161a;color:#e8e6e1;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:30rem;padding:2rem;text-align:center}
-h1{font-size:1.6rem;margin:0 0 .5rem}
-p{color:#a9a59c;margin:.4rem 0}
+:root{--bg:#f6f3ec;--fg:#23221d;--muted:#6f6a5e;--card:#fff;--line:#e5dfd2;--chip:#ece7dc;--on:#23221d;--on-fg:#fff;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#171815;--fg:#f1ede2;--muted:#a9a497;--card:#22241f;--line:#34372f;--chip:#2b2e27;--on:#f1ede2;--on-fg:#171815}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg)}
+.wrap{max-width:68rem;margin:0 auto;padding:max(1.1rem,env(safe-area-inset-top)) 1.1rem 3rem}
+h1{margin:0;font-size:clamp(1.7rem,5vw,2.5rem);line-height:1.1;letter-spacing:-.02em}
+.sub{margin:.35rem 0 0;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:.5rem;margin:1.2rem 0 .4rem}
+.chips button{font:inherit;font-weight:600;border:0;border-radius:999px;padding:.45rem .9rem;background:var(--chip);color:var(--fg);cursor:pointer;display:inline-flex;align-items:center;gap:.45rem}
+.chips button[aria-pressed="true"]{background:var(--on);color:var(--on-fg)}
+.chips b{font-variant-numeric:tabular-nums;font-weight:700;opacity:.75}
+.dot{width:.7rem;height:.7rem;border-radius:50%;background:var(--c)}
+.today{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.6rem;margin:1rem 0 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:.9rem;padding:.7rem .85rem}
+.stat span{display:flex;align-items:center;gap:.45rem;font-weight:600}
+.stat strong{display:block;font-size:1.6rem;line-height:1.2;font-variant-numeric:tabular-nums}
+.stat small{color:var(--muted)}
+section{margin-top:2.2rem}
+h2{margin:0 0 .2rem;font-size:1.25rem}
+h2 small{font-weight:500;color:var(--muted);margin-left:.4rem}
+h3{display:flex;align-items:center;gap:.5rem;margin:1.1rem 0 .6rem;font-size:1rem}
+h3 small{color:var(--muted);font-weight:500}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15.5rem),1fr));gap:.8rem}
+article{background:var(--card);border:1px solid var(--line);border-radius:.9rem;overflow:hidden}
+video{display:block;width:100%;aspect-ratio:16/9;background:#0e0f0c;object-fit:cover}
+.cap{display:flex;justify-content:space-between;gap:.5rem;padding:.6rem .8rem}
+.cap time{color:var(--muted);font-variant-numeric:tabular-nums}
+.empty{margin-top:2rem;background:var(--card);border:1px dashed var(--line);border-radius:1rem;padding:1.6rem;max-width:38rem}
+.empty p{margin:.4rem 0 0;color:var(--muted)}
+footer{margin-top:3rem;color:var(--muted);font-size:.85rem}
 </style>
 </head>
 <body>
-<main>
-<h1>Видеотека питомцев</h1>
-<p>Пока пусто. Робот Зуми зальёт сюда первые ролики вечером после первого дня работы.</p>
-<p>Каждый день: по папке на кошку и собаку, последние 14 дней.</p>
-</main>
+<div class="wrap">
+<header>
+  <h1>Видеотека Зуми</h1>
+  <p class="sub" id="sub">Что делали питомцы, пока дома никого не было</p>
+</header>
+<nav class="chips" id="chips" aria-label="Питомцы"></nav>
+<div class="today" id="today"></div>
+<main id="days" aria-live="polite"><div class="empty"><strong>Пока пусто</strong></div></main>
+<footer>Ролики снимает робот, только когда дома никого нет. Людей в кадре он не выкладывает, звук не пишет. Хранятся последние 14 дней.</footer>
+</div>
+<script type="application/json" id="manifest">{"pets": [], "clips": [], "updated": "02.12.2026 08:53"}</script>
+<script>
+const data = JSON.parse(document.getElementById('manifest').textContent);
+const $ = id => document.getElementById(id);
+const COLORS = ['#e8913a', '#5b8def', '#b35fd6', '#3cb878', '#e5544b', '#c9a14a'];
+const color = name => COLORS[Math.max(0, data.pets.indexOf(name)) % COLORS.length];
+const dayName = new Intl.DateTimeFormat('ru', {day: 'numeric', month: 'long', weekday: 'long', timeZone: 'UTC'});
+const plural = (n, one, few, many) => n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many;
+const clipsWord = n => n + ' ' + plural(n, 'ролик', 'ролика', 'роликов');
+let only = new URLSearchParams(location.search).get('pet') || '';
+if (!data.pets.includes(only)) only = '';
+
+function el(parent, tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined && text !== null) node.textContent = text;
+  if (cls) node.className = cls;
+  parent.append(node);
+  return node;
+}
+function dot(parent, name) { const d = el(parent, 'i', null, 'dot'); d.style.setProperty('--c', color(name)); return d; }
+
+function header() {
+  const days = [...new Set(data.clips.map(c => c.day))].sort();
+  const last = days[days.length - 1];
+  if (data.updated) $('sub').textContent = 'Обновлено ' + data.updated + (last ? ' · последние ролики — ' + dayName.format(new Date(last)) : '');
+  const chips = $('chips');
+  chips.replaceChildren();
+  for (const name of ['', ...data.pets]) {
+    const b = el(chips, 'button');
+    b.type = 'button';
+    if (name) dot(b, name);
+    el(b, 'span', name || 'Все');
+    el(b, 'b', String(data.clips.filter(c => !name || c.pet === name).length));
+    b.setAttribute('aria-pressed', String(name === only));
+    b.addEventListener('click', () => { only = name; history.replaceState(null, '', name ? '?pet=' + encodeURIComponent(name) : location.pathname); render(); });
+  }
+  const today = $('today');
+  today.replaceChildren();
+  if (!last) return;
+  for (const name of data.pets) {
+    const n = data.clips.filter(c => c.day === last && c.pet === name).length;
+    const s = el(today, 'div', null, 'stat');
+    const t = el(s, 'span'); dot(t, name); el(t, 'span', name);
+    el(s, 'strong', String(n));
+    el(s, 'small', n ? plural(n, 'ролик', 'ролика', 'роликов') + ' за день' : 'нет роликов за день');
+  }
+}
+
+function render() {
+  header();
+  const box = $('days');
+  box.replaceChildren();
+  const clips = data.clips.filter(c => !only || c.pet === only);
+  if (!clips.length) {
+    const e = el(box, 'div', null, 'empty');
+    el(e, 'strong', 'Пока пусто');
+    el(e, 'p', 'Робот снимает короткие ролики, когда дома никого нет, и раз в день, около 21:00, выкладывает их сюда — по папке на питомца и день.');
+    return;
+  }
+  for (const day of [...new Set(clips.map(c => c.day))].sort().reverse()) {
+    const sec = el(box, 'section');
+    const dayClips = clips.filter(c => c.day === day);
+    const h = el(sec, 'h2', dayName.format(new Date(day)));
+    el(h, 'small', clipsWord(dayClips.length));
+    for (const name of data.pets) {
+      const group = dayClips.filter(c => c.pet === name).sort((a, b) => a.time.localeCompare(b.time));
+      if (!group.length) continue;
+      const h3 = el(sec, 'h3'); dot(h3, name); el(h3, 'span', name); el(h3, 'small', clipsWord(group.length));
+      const cards = el(sec, 'div', null, 'cards');
+      for (const clip of group) {
+        const card = el(cards, 'article');
+        const video = el(card, 'video');
+        video.preload = 'none';
+        video.playsInline = true;
+        video.controls = true;
+        video.poster = clip.poster;
+        video.src = clip.path;
+        video.setAttribute('aria-label', name + ' · ' + clip.title + ' · ' + clip.time.slice(0, 5));
+        const cap = el(card, 'div', null, 'cap');
+        el(cap, 'strong', clip.title);
+        el(cap, 'time', clip.time.slice(0, 5)).dateTime = day + 'T' + clip.time;
+      }
+    }
+  }
+}
+render();
+</script>
 </body>
 </html>
